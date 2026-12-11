@@ -37,6 +37,8 @@ Add one row in ascending port order before starting a new fixed service.
 | 12121 | TCP | 127.0.0.1 | local research mirror | claude | Temporary local research server; remote access remains restricted to the development plane | temporary |
 | 12150 | TCP | 127.0.0.1 | openagents-workspace / frontend preview | claude | Temporary local Next.js preview bound to loopback; no public entry point | temporary |
 | 12151 | TCP | 127.0.0.1 | openagents-workspace / backend API | claude | Temporary local FastAPI verification service bound to loopback; no public entry point | temporary |
+| 12160 | TCP | 127.0.0.1 | trendpower-insights / frontend preview | claude | Temporary local Vite SPA preview (`tp-insights-frontend.service`) bound to loopback with `/api` proxy to 12161; no public entry point | temporary |
+| 12161 | TCP | 127.0.0.1 | trendpower-insights / backend API | claude | Temporary local FastAPI service (`tp-insights-api.service`) bound to loopback against Unix-socket `tp-insights-postgres`; no public entry point | temporary |
 
 ## Existing Exceptions
 

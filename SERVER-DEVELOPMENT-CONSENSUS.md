@@ -329,10 +329,54 @@ a glance.
 - Routine local naming and implementation details do not require external
   research unless ambiguity or interoperability risk makes it useful.
 
+## Agent Working Practices
+
+These practices apply to agent work across repository classes. Each project
+keeps its own conventions and applicable delivery process.
+
+- **Communicate for the decision.** Default to Chinese in conversation and
+  follow the user's latest language choice. For artifacts, use the project's
+  conventions unless the user specifies a language.
+  Answer the question first. When asked to choose, give a recommendation and
+  the decisive reason. Put limitations where they change the decision. Send
+  progress updates when a finding changes the approach, work is blocked, or
+  the user needs to decide.
+- **Match the requested scope.** Discussion and review are read-only unless
+  changes are authorized. When editing, make the smallest complete change:
+  update affected callers, tests, configuration and guidance together. Track
+  unrelated issues separately. Decide low-risk, reversible details locally.
+- **Check the evidence.** Use the relevant source, callers, configuration and
+  observed behavior. When a conclusion depends on uncertain third-party
+  behavior, check the official source for the applicable version. When the
+  user requests research or the answer depends on current facts, check the
+  primary source rather than relying on memory.
+- **Keep implementation simple.** Reuse code with the same contract and
+  abstract for a current need. Validate unknown inputs at the boundary that
+  owns them. Handle failures where they can be recovered or translated under
+  the contract; otherwise pass them on with context. Retry only transient
+  failures on operations safe to repeat, and cap the attempts. Use only
+  contract-defined fallbacks. Log useful diagnostic events and explain
+  non-obvious constraints in comments.
+- **Verify what changes.** Run applicable project checks and exercise the
+  changed behavior and affected existing paths. Reuse evidence that still
+  applies. Keep required tests and evidence; otherwise turn a temporary
+  reproducer into a maintained test only to guard a concrete regression.
+  Use hashes for integrity requirements, not ordinary reading or editing of
+  inspectable content. Report the artifact location, what it enables, the
+  decisive checks and any gap that affects use or acceptance.
+- **Resolve authority before acting.** Check what you can first. Ask when
+  the missing decision materially changes scope, acceptance, cost or
+  authority. Before destructive data changes, production configuration changes
+  or other irreversible actions, explain the target, scope and impact and
+  get explicit approval. Ask again if those conditions materially change.
+- **Minimize sensitive data.** Access only the credentials, personal
+  information and production data the task needs. Keep sensitive values out
+  of source, logs and replies.
+
 > **Always-on excerpt — bounded on purpose.** Every Claude Code session loads
 > this file, and Claude Code warns when one instruction file passes ~40,000
-> characters. The always-on copy is therefore the identity, host, and layout
-> sections only. The delivery and review sections — `Mandatory Git Workflow`,
+> characters. The always-on copy ends before `Mandatory Git Workflow`.
+> The delivery and review sections — `Mandatory Git Workflow`,
 > `Git And Worktree Delivery Invariants`, `Acceptance And System-Test Evidence`,
 > `Pull Request Gate`, `Agent Behavior`, `Development Review Sequence`,
 > `Internal Knowledge And Public Projection Boundary`, `Engineering Article

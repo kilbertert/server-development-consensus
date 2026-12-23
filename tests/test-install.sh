@@ -87,6 +87,7 @@ python3 "$HOME/.local/bin/update-codex-config" --verify "$HOME/.codex/config.tom
 # The always-on Claude file is the excerpt, and the delivery sections stay out.
 grep -q '^## Account Boundary$' "$HOME/.claude/CLAUDE.md"
 grep -q '^## Standards-Based Engineering$' "$HOME/.claude/CLAUDE.md"
+grep -Fxq '## Agent Working Practices' "$HOME/.claude/CLAUDE.md"
 ! grep -q '^## Mandatory Git Workflow$' "$HOME/.claude/CLAUDE.md"
 grep -q 'read \*\*Bounded Doc-first\*\*' "$HOME/.claude/CLAUDE.md"
 ! grep -q '^## Bounded Doc-first$' "$HOME/.claude/CLAUDE.md"
@@ -395,7 +396,10 @@ cp -a "$HOME/.config/git/hooks/pre-commit.backup" "$HOME/custom-hooks/pre-commit
 git config --global --unset-all serverPolicy.globalChainedHooksPath 2>/dev/null || true
 git config --global core.hooksPath "$HOME/custom-hooks"
 rm -f "$HOME/.config/server-development-consensus/managed-hooks.sha256"
+# The previously read-only Codex mirror now takes the normal writable path.
+chmod 600 "$HOME/.codex/AGENTS.md"
 "$installer" >/dev/null
+cmp "$HOME/.claude/CLAUDE.md" "$HOME/.codex/AGENTS.md"
 chain_with_backup=$(git config --global --path --get serverPolicy.globalChainedHooksPath)
 [ -e "$chain_with_backup/pre-commit.backup" ] || {
   printf '%s\n' 'FAIL the sweep deleted a non-hook file from the chain' >&2
@@ -443,6 +447,7 @@ HOME=$dropin_home SERVER_POLICY_HOME=$dropin_home XDG_CONFIG_HOME=$dropin_home/.
   "$dropin_home/.config/server-development-consensus/SERVER-DEVELOPMENT-CONSENSUS.md" |
   cmp - "$dropin_home/.codex/AGENTS.override.md"
 [ "$(wc -c <"$dropin_home/.codex/AGENTS.override.md")" -lt 32768 ]
+grep -Fxq '## Agent Working Practices' "$dropin_home/.codex/AGENTS.override.md"
 grep -q '## Personal Team Memory' "$dropin_home/.codex/AGENTS.override.md"
 grep -q '## Extra Drop-in' "$dropin_home/.codex/AGENTS.override.md"
 if grep -q 'SHOULD_NOT_BE_INCLUDED' "$dropin_home/.codex/AGENTS.override.md"; then

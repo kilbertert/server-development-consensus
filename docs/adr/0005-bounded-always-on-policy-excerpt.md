@@ -25,10 +25,9 @@ file to 39 KB" wrong on the Codex side even where it worked on the Claude side.
 
 The canonical policy keeps the full text. Instruction files that are loaded
 into every session carry only an **always-on excerpt**, cut at an explicit gate
-— the `## Mandatory Git Workflow` heading. The excerpt is the identity, host,
-repository-class, files/runtimes, workspace-layout, and standards sections; the
-delivery and review sections stay out of the always-on copy and remain binding
-through the full text.
+— the `## Mandatory Git Workflow` heading. The excerpt contains the shared
+sections before that heading. Delivery and review stay out of the always-on
+copy and remain binding through the full text.
 
 Three places publish that excerpt: the installer writes the user-global agent
 files, and the privileged sync writes the same three root-owned mirrors. Both

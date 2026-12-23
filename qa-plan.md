@@ -664,6 +664,11 @@ request that carries real review threads.
 
 ### GOV-B22 - the always-on mirror is a bounded excerpt
 
+Run `sh tests/test-install.sh` in the installer fixture home. Verify that
+Claude Code and both Codex files, including the override, receive the canonical
+excerpt with `Agent Working Practices` before the delivery gate. A read-only
+mirror must still be preserved. The test removes its fixture home on exit.
+
 Verified on 2026-10-08 against `tests/test-install.sh` and
 `tests/test-privileged-policy-sync.sh`, both green.
 

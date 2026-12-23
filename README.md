@@ -41,9 +41,9 @@ and each loader warns past a per-file size — roughly 40,000 characters for
 Claude Code and 32,768 bytes for Codex. Those files therefore carry only the
 policy's **always-on excerpt**, the text before the `## Mandatory Git Workflow`
 gate: identity, host fleet, repository classes, files and runtimes, workspace
-layout, and standards. The delivery and review sections still bind — read the
-full text before any commit, push, pull request, merge, release, or
-deployment.
+layout, standards, and shared agent working practices. The delivery and review
+sections still bind — read the full text before any commit, push, pull request,
+merge, release, or deployment.
 
 The installer derives the excerpt from `SERVER-DEVELOPMENT-CONSENSUS.md` plus
 any optional managed drop-in fragments in

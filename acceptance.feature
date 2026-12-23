@@ -253,6 +253,7 @@ Feature: Layered consensus and AFK governance
       And optional regular readable non-symlink fragments exist under `always-on.d/*.md`
       When the installer publishes an always-on agent file
       Then `~/.codex/AGENTS.md`, `~/.codex/AGENTS.override.md`, and `~/.claude/CLAUDE.md` receive the identical combined excerpt in lexicographical drop-in order
+      And both Codex and Claude Code receive the shared agent working practices without a per-project copy
       And the combined file stays strictly under 32768 bytes for Codex and 40000 characters for Claude
       And the policy audit compares all three mirrors against the same derivation with zero drift
       And the full canonical text remains installed beside it

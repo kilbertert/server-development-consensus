@@ -53,7 +53,10 @@ git -C "$HOME/Projects/repo" commit --allow-empty -m initial >/dev/null
 printf '#!/bin/sh\nexit 0\n' >"$HOME/custom-hooks/commit-msg"
 chmod +x "$HOME/custom-hooks/commit-msg"
 git config --global core.hooksPath "$HOME/custom-hooks"
-printf '%s\n' 'model = "gpt-test"' >"$HOME/.codex/config.toml"
+printf '%s\n' \
+  'model = "gpt-test"' \
+  'model_auto_compact_token_limit = 850000' \
+  >"$HOME/.codex/config.toml"
 printf '%s\n' root-maintained >"$HOME/.codex/AGENTS.md"
 chmod 400 "$HOME/.codex/AGENTS.md"
 
@@ -89,14 +92,19 @@ grep -q 'read \*\*Bounded Doc-first\*\*' "$HOME/.claude/CLAUDE.md"
 ! grep -q '^## Bounded Doc-first$' "$HOME/.claude/CLAUDE.md"
 grep -q '^## Bounded Doc-first$' "$HOME/.config/server-development-consensus/SERVER-DEVELOPMENT-CONSENSUS.md"
 grep -q 'Bounded Doc-first' "$HOME/.config/server-development-consensus/CODEX-DEVELOPER-INSTRUCTIONS.md"
+[ "$(head -n 1 "$HOME/.config/server-development-consensus/CODEX-DEVELOPER-INSTRUCTIONS.md")" = '## Repository Class Routing' ]
+grep -q 'serverPolicy\.repositoryClass' "$HOME/.config/server-development-consensus/CODEX-DEVELOPER-INSTRUCTIONS.md"
 [ "$(wc -c <"$HOME/.claude/CLAUDE.md")" -lt 40000 ]
+[ "$(wc -c <"$HOME/.codex/AGENTS.override.md")" -lt 32768 ]
+cmp "$HOME/.claude/CLAUDE.md" "$HOME/.codex/AGENTS.override.md"
+[ -z "$(find "$HOME/.codex" -maxdepth 1 -name '.config.toml.recovery-*' -print -quit)" ]
 python3 - "$HOME/.codex/config.toml" <<'PY'
 import sys
 import tomlkit
 
 config = tomlkit.parse(open(sys.argv[1], encoding="utf-8").read())
-assert config["model_context_window"] == 1000000
-assert config["model_auto_compact_token_limit"] == 850000
+assert config["model_context_window"] == 872000
+assert "model_auto_compact_token_limit" not in config
 assert config["model"] == "gpt-test"
 PY
 cmp "$base_dir/bin/sync-privileged-policy" "$HOME/.local/bin/sync-privileged-policy"
@@ -393,5 +401,83 @@ chain_with_backup=$(git config --global --path --get serverPolicy.globalChainedH
   printf '%s\n' 'FAIL the sweep deleted a non-hook file from the chain' >&2
   exit 1
 }
+
+# Managed always-on drop-in fragments ($policy_dir/always-on.d/*.md) render
+# identically across ~/.codex/AGENTS.md, ~/.codex/AGENTS.override.md, and
+# ~/.claude/CLAUDE.md in lexicographical order, ignore symlinks, pass
+# dev-policy-audit with 0 drift, and fail closed at >=32,768 bytes.
+dropin_home=$tmp/dropin-home
+mkdir -p "$dropin_home/Projects" "$dropin_home/.codex" \
+  "$dropin_home/.config/server-development-consensus/always-on.d"
+chmod 700 "$dropin_home/.config/server-development-consensus" \
+  "$dropin_home/.config/server-development-consensus/always-on.d"
+printf '%s\n' \
+  'model = "gpt-dropin"' \
+  'model_auto_compact_token_limit = 850000' \
+  >"$dropin_home/.codex/config.toml"
+printf '%s\n' '## Extra Drop-in' '' 'Second fragment.' \
+  >"$dropin_home/.config/server-development-consensus/always-on.d/20-extra.md"
+printf '%s\n' \
+  '<!-- team-memory:start -->' \
+  '## Personal Team Memory' \
+  '' \
+  'Recall verified engineering lessons before starting work.' \
+  '<!-- team-memory:end -->' \
+  >"$dropin_home/.config/server-development-consensus/always-on.d/10-team-memory.md"
+printf '%s\n' 'SHOULD_NOT_BE_INCLUDED_SYMLINK' >"$tmp/dropin-symlink-target.md"
+ln -s "$tmp/dropin-symlink-target.md" \
+  "$dropin_home/.config/server-development-consensus/always-on.d/05-symlink.md"
+printf '%s\n' 'SHOULD_NOT_BE_INCLUDED_TXT' \
+  >"$dropin_home/.config/server-development-consensus/always-on.d/15-note.txt"
+dropin_install_out=$(
+  HOME=$dropin_home XDG_CONFIG_HOME=$dropin_home/.config \
+    SERVER_POLICY_INSTALL_TESTING=1 GIT_CONFIG_NOSYSTEM=1 \
+    "$installer" 2>&1
+)
+printf '%s\n' "$dropin_install_out" | grep -q 'audit complete: failures=0'
+printf '%s\n' "$dropin_install_out" | grep -q 'server development consensus installed'
+cmp "$dropin_home/.codex/AGENTS.md" "$dropin_home/.codex/AGENTS.override.md"
+cmp "$dropin_home/.codex/AGENTS.md" "$dropin_home/.claude/CLAUDE.md"
+HOME=$dropin_home SERVER_POLICY_HOME=$dropin_home XDG_CONFIG_HOME=$dropin_home/.config \
+  "$dropin_home/.local/bin/dev-policy-audit" --excerpt \
+  "$dropin_home/.config/server-development-consensus/SERVER-DEVELOPMENT-CONSENSUS.md" |
+  cmp - "$dropin_home/.codex/AGENTS.override.md"
+[ "$(wc -c <"$dropin_home/.codex/AGENTS.override.md")" -lt 32768 ]
+grep -q '## Personal Team Memory' "$dropin_home/.codex/AGENTS.override.md"
+grep -q '## Extra Drop-in' "$dropin_home/.codex/AGENTS.override.md"
+if grep -q 'SHOULD_NOT_BE_INCLUDED' "$dropin_home/.codex/AGENTS.override.md"; then
+  printf '%s\n' 'FAIL symlink or non-markdown drop-in was included in excerpt' >&2
+  exit 1
+fi
+python3 - "$dropin_home/.codex/AGENTS.override.md" "$dropin_home/.codex/config.toml" <<'PY'
+from pathlib import Path
+import sys
+import tomlkit
+
+excerpt = Path(sys.argv[1]).read_text(encoding="utf-8")
+assert excerpt.index("## Personal Team Memory") < excerpt.index("## Extra Drop-in")
+config = tomlkit.parse(Path(sys.argv[2]).read_text(encoding="utf-8"))
+assert config["model_context_window"] == 872000
+assert "model_auto_compact_token_limit" not in config
+PY
+[ -z "$(find "$dropin_home/.codex" -maxdepth 1 -name '.config.toml.recovery-*' -print -quit)" ]
+
+python3 - "$dropin_home/.config/server-development-consensus/always-on.d/99-oversized.md" <<'PY'
+from pathlib import Path
+import sys
+
+Path(sys.argv[1]).write_text("## Oversized\n\n" + ("x" * 33000) + "\n", encoding="utf-8")
+PY
+if HOME=$dropin_home XDG_CONFIG_HOME=$dropin_home/.config \
+  SERVER_POLICY_INSTALL_TESTING=1 GIT_CONFIG_NOSYSTEM=1 \
+  "$installer" >/dev/null 2>&1; then
+  printf '%s\n' 'FAIL oversized always-on drop-in fragment was accepted' >&2
+  exit 1
+fi
+rm -f "$dropin_home/.config/server-development-consensus/always-on.d/99-oversized.md"
+HOME=$dropin_home SERVER_POLICY_HOME=$dropin_home XDG_CONFIG_HOME=$dropin_home/.config \
+  GIT_CONFIG_NOSYSTEM=1 \
+  "$dropin_home/.local/bin/dev-policy-audit" "$dropin_home/Projects" |
+  grep -q 'audit complete: failures=0'
 
 printf '%s\n' 'installer integration tests passed'

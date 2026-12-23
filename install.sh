@@ -78,24 +78,103 @@ backup_file() {
 # session on this host. They therefore carry only the policy's always-on
 # excerpt; the delivery sections stay in the full text at $policy_dir.
 #
-# The always-on excerpt is the policy text before the delivery gate. The
-# installer and the policy audit derive it from the same helper, so a mirror
-# that no longer matches its canonical source is something the audit can see.
+# The always-on excerpt is the policy text before the delivery gate, plus any
+# managed drop-in fragments in $policy_dir/always-on.d/*.md (sorted
+# lexicographically, regular readable non-symlink files only). The installer and
+# the policy audit derive it from the same helper and enforce both per-file load
+# bounds (<32,768 UTF-8 bytes for Codex and <40,000 characters for Claude).
 always_on_excerpt() {
-  python3 - "$1" <<'PY'
+  python3 - "$1" "${2:-}" <<'PY'
+import errno
+import os
 from pathlib import Path
+import stat
 import sys
 
+MAX_CODEX_BYTES = 32_768
+MAX_CLAUDE_CHARS = 40_000
 gate = "\n## Mandatory Git Workflow\n"
-text = Path(sys.argv[1]).read_text(encoding="utf-8")
+
+policy_path = Path(sys.argv[1])
+text = policy_path.read_text(encoding="utf-8")
 if gate not in text:
-    raise SystemExit(f"policy is missing the always-on excerpt gate: {sys.argv[1]}")
-sys.stdout.write(text.split(gate, 1)[0] + "\n")
+    raise SystemExit(f"policy is missing the always-on excerpt gate: {policy_path}")
+
+parts = [text.split(gate, 1)[0].rstrip("\r\n")]
+dropin_arg = sys.argv[2] if len(sys.argv) >= 3 else ""
+dropin_dir = Path(dropin_arg) if dropin_arg else None
+
+if dropin_dir is not None:
+    try:
+        dir_stat = dropin_dir.lstat()
+    except FileNotFoundError:
+        dir_stat = None
+    if dir_stat is not None:
+        if stat.S_ISLNK(dir_stat.st_mode) or not stat.S_ISDIR(dir_stat.st_mode):
+            raise SystemExit(
+                f"always-on drop-in path must be a real directory: {dropin_dir}"
+            )
+        flags = os.O_RDONLY
+        if hasattr(os, "O_CLOEXEC"):
+            flags |= os.O_CLOEXEC
+        if hasattr(os, "O_NOFOLLOW"):
+            flags |= os.O_NOFOLLOW
+        entries = sorted(
+            (
+                entry
+                for entry in dropin_dir.iterdir()
+                if not entry.name.startswith(".") and entry.name.endswith(".md")
+            ),
+            key=lambda entry: entry.name,
+        )
+        for entry in entries:
+            try:
+                entry_stat = entry.lstat()
+            except FileNotFoundError:
+                continue
+            if stat.S_ISLNK(entry_stat.st_mode) or not stat.S_ISREG(entry_stat.st_mode):
+                continue
+            if not os.access(entry, os.R_OK):
+                continue
+            try:
+                fd = os.open(entry, flags)
+            except OSError as exc:
+                if exc.errno in {errno.ELOOP, errno.EACCES, errno.ENOENT}:
+                    continue
+                raise
+            with os.fdopen(fd, "r", encoding="utf-8") as handle:
+                fd_stat = os.fstat(handle.fileno())
+                if not stat.S_ISREG(fd_stat.st_mode):
+                    continue
+                fragment = handle.read().strip("\r\n")
+            if fragment.strip():
+                parts.append(fragment)
+
+combined = "\n\n".join(parts) + "\n"
+encoded = combined.encode("utf-8")
+if len(encoded) >= MAX_CODEX_BYTES:
+    raise SystemExit(
+        f"combined always-on excerpt ({len(encoded)} bytes) reaches or exceeds "
+        f"Codex {MAX_CODEX_BYTES}-byte limit"
+    )
+if len(combined) >= MAX_CLAUDE_CHARS:
+    raise SystemExit(
+        f"combined always-on excerpt ({len(combined)} chars) reaches or exceeds "
+        f"Claude {MAX_CLAUDE_CHARS}-char limit"
+    )
+sys.stdout.write(combined)
 PY
 }
 
 write_always_on_excerpt() {
-  always_on_excerpt "$base_dir/SERVER-DEVELOPMENT-CONSENSUS.md" >"$1"
+  excerpt_tmp=$(mktemp)
+  if ! always_on_excerpt "$base_dir/SERVER-DEVELOPMENT-CONSENSUS.md" \
+    "$policy_dir/always-on.d" >"$excerpt_tmp"; then
+    rm -f "$excerpt_tmp"
+    exit 1
+  fi
+  cat "$excerpt_tmp" >"$1"
+  rm -f "$excerpt_tmp"
 }
 
 # The curated workspace top level is a Project memory location: a CLAUDE.md or
@@ -466,6 +545,8 @@ trap cleanup EXIT
 
 python3 "$base_dir/bin/update-codex-config" --check \
   "$HOME/.codex/config.toml" "$base_dir/CODEX-DEVELOPER-INSTRUCTIONS.md"
+always_on_excerpt "$base_dir/SERVER-DEVELOPMENT-CONSENSUS.md" \
+  "$policy_dir/always-on.d" >/dev/null
 
 if previous_global_hooks=$(git config --global --path --get core.hooksPath 2>/dev/null); then
   previous_global_hooks_status=0

@@ -10,6 +10,7 @@ printf '%s\n' 'new workflow policy' 'second line' >"$tmp/instructions.md"
 printf '%s\n' \
   'model = "gpt-test"' \
   'developer_instructions = "old"' \
+  'model_auto_compact_token_limit = 850000' \
   '' \
   '[projects."/work"]' \
   'trust_level = "trusted"' >"$tmp/config.toml"
@@ -17,6 +18,7 @@ printf '%s\n' \
 python3 "$updater" "$tmp/config.toml" "$tmp/instructions.md"
 [ -f "$tmp/config.toml.lock" ]
 [ "$(stat -c '%a' "$tmp/config.toml.lock")" = 600 ]
+[ -z "$(find "$tmp" -maxdepth 1 -name '.config.toml.recovery-*' -print -quit)" ]
 python3 - "$tmp/config.toml" <<'PY'
 from pathlib import Path
 import sys
@@ -25,8 +27,8 @@ import tomlkit
 data = tomlkit.parse(Path(sys.argv[1]).read_text())
 assert data["model"] == "gpt-test"
 assert data["developer_instructions"] == "new workflow policy\nsecond line\n"
-assert data["model_context_window"] == 1000000
-assert data["model_auto_compact_token_limit"] == 850000
+assert data["model_context_window"] == 872000
+assert "model_auto_compact_token_limit" not in data
 assert data["projects"]["/work"]["trust_level"] == "trusted"
 PY
 
@@ -36,8 +38,10 @@ printf '%s\n' \
   '[not-a-table]' \
   'old line 2 with \""" escaped quotes' \
   '"""' \
+  'model_auto_compact_token_limit = 830000' \
   'approval_policy = "on-request"' >"$tmp/multiline.toml"
 python3 "$updater" "$tmp/multiline.toml" "$tmp/instructions.md"
+[ -z "$(find "$tmp" -maxdepth 1 -name '.multiline.toml.recovery-*' -print -quit)" ]
 python3 - "$tmp/multiline.toml" <<'PY'
 from pathlib import Path
 import sys
@@ -45,14 +49,36 @@ import tomlkit
 
 data = tomlkit.parse(Path(sys.argv[1]).read_text())
 assert data["developer_instructions"] == "new workflow policy\nsecond line\n"
-assert data["model_context_window"] == 1000000
-assert data["model_auto_compact_token_limit"] == 850000
+assert data["model_context_window"] == 872000
+assert "model_auto_compact_token_limit" not in data
 assert data["approval_policy"] == "on-request"
 PY
 
 printf '%s\n' 'contains """ and literal triple quotes: '\'''\'''\''' >>"$tmp/instructions.md"
 python3 "$updater" "$tmp/multiline.toml" "$tmp/instructions.md"
 python3 "$updater" --verify "$tmp/multiline.toml" "$tmp/instructions.md"
+
+printf '%s\n' \
+  'model = "gpt-custom-compact"' \
+  'model_auto_compact_token_limit = 750000' >"$tmp/custom-compact.toml"
+python3 "$updater" "$tmp/custom-compact.toml" "$tmp/instructions.md"
+python3 "$updater" --verify "$tmp/custom-compact.toml" "$tmp/instructions.md"
+python3 - "$tmp/custom-compact.toml" <<'PY'
+from pathlib import Path
+import sys
+import tomlkit
+
+data = tomlkit.parse(Path(sys.argv[1]).read_text())
+assert data["model_context_window"] == 872000
+assert data["model_auto_compact_token_limit"] == 750000
+PY
+
+printf '%s\n' 'model_auto_compact_token_limit = 800001' >>"$tmp/multiline.toml"
+if python3 "$updater" --verify "$tmp/multiline.toml" "$tmp/instructions.md" >/dev/null 2>&1; then
+  printf '%s\n' 'FAIL --verify accepted model_auto_compact_token_limit above 800000' >&2
+  exit 1
+fi
+python3 "$updater" "$tmp/multiline.toml" "$tmp/instructions.md" >/dev/null 2>&1 || true
 
 python3 "$updater" "$tmp/new.toml" "$tmp/instructions.md"
 printf '%s\n' \
@@ -68,6 +94,7 @@ PY
 metadata_before=$(stat -c '%u:%g:%a' "$tmp/table-only.toml")
 python3 "$updater" "$tmp/table-only.toml" "$tmp/instructions.md"
 [ "$(stat -c '%u:%g:%a' "$tmp/table-only.toml")" = "$metadata_before" ]
+[ -z "$(find "$tmp" -maxdepth 1 -name '.table-only.toml.recovery-*' -print -quit)" ]
 python3 - "$tmp/table-only.toml" <<'PY'
 from pathlib import Path
 import os
@@ -76,8 +103,8 @@ import tomlkit
 
 data = tomlkit.parse(Path(sys.argv[1]).read_text())
 assert data["developer_instructions"] == "new workflow policy\nsecond line\ncontains \"\"\" and literal triple quotes: '''\n"
-assert data["model_context_window"] == 1000000
-assert data["model_auto_compact_token_limit"] == 850000
+assert data["model_context_window"] == 872000
+assert "model_auto_compact_token_limit" not in data
 assert data["projects"]["/table-only"]["trust_level"] == "trusted"
 assert os.getxattr(sys.argv[1], "user.server-policy-test") == b"preserved"
 PY
@@ -203,16 +230,56 @@ with config.open("r+", encoding="utf-8") as old_handle:
     sys.argv = [sys.argv[1], str(config), str(instructions)]
     module.main()
     recovery_files = list(config.parent.glob(f".{config.name}.recovery-*"))
-    assert len(recovery_files) == 1
+    assert recovery_files == [], f"clean swap leaked recovery files: {recovery_files}"
     old_handle.seek(0)
     old_handle.truncate()
     old_handle.write('model = "late-open-fd-writer"\n')
     old_handle.flush()
     os.fsync(old_handle.fileno())
-recovery_files = list(config.parent.glob(f".{config.name}.recovery-*"))
-assert recovery_files[0].read_text(encoding="utf-8") == 'model = "late-open-fd-writer"\n'
+assert list(config.parent.glob(f".{config.name}.recovery-*")) == []
 document = tomlkit.parse(config.read_text(encoding="utf-8"))
 assert document["developer_instructions"].startswith("new workflow policy")
+assert document["model"] == "before-open-fd"
+assert document["model_context_window"] == 872000
+PY
+
+printf '%s\n' 'model = "before-unrestorable-race"' >"$tmp/unrestorable-race.toml"
+python3 - "$updater" "$tmp/unrestorable-race.toml" "$tmp/instructions.md" <<'PY'
+from importlib.machinery import SourceFileLoader
+from importlib.util import module_from_spec, spec_from_loader
+from pathlib import Path
+import sys
+
+loader = SourceFileLoader("update_codex_config_unrestorable", sys.argv[1])
+spec = spec_from_loader(loader.name, loader)
+assert spec is not None
+module = module_from_spec(spec)
+sys.modules[spec.name] = module
+loader.exec_module(module)
+config = Path(sys.argv[2])
+instructions = Path(sys.argv[3])
+real_renameat2 = module.renameat2
+
+def colliding_rename(source, target, flags):
+    if flags == 2:
+        config.write_text('model = "before-exchange-writer"\n', encoding="utf-8")
+        real_renameat2(source, target, flags)
+        config.write_text('model = "after-exchange-writer"\n', encoding="utf-8")
+        return
+    real_renameat2(source, target, flags)
+
+module.renameat2 = colliding_rename
+sys.argv = [sys.argv[1], str(config), str(instructions)]
+try:
+    module.main()
+except RuntimeError as exc:
+    assert "recovery copy retained at" in str(exc)
+else:
+    raise AssertionError("double-raced Codex config update did not fail closed")
+assert config.read_text(encoding="utf-8") == 'model = "after-exchange-writer"\n'
+recovery_files = list(config.parent.glob(f".{config.name}.recovery-*"))
+assert len(recovery_files) == 1
+assert recovery_files[0].read_text(encoding="utf-8") == 'model = "before-exchange-writer"\n'
 PY
 
 printf '%s\n' 'model = "lock-test"' >"$tmp/locked.toml"

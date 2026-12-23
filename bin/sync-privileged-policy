@@ -40,8 +40,8 @@ BACKUP_ROOT = Path("/var/backups/server-development-consensus")
 AUDIT_LOG = Path("/var/log/server-development-consensus/privileged-sync.jsonl")
 LOCK_PATH = Path("/run/lock/server-development-consensus-privileged-sync.lock")
 REQUIRED_HEADING = b"## Internal Knowledge And Public Projection Boundary\n"
-# The always-on mirrors carry only the policy's identity/host/layout excerpt so a
-# single instruction file stays under the loader's per-file character warning.
+# The always-on mirrors carry the bounded excerpt so a single instruction
+# file stays under the loader's size limit.
 # This is the exact delimiter between the excerpt and the delivery sections, the
 # first section the excerpt omits, and the opening of the excerpt itself: the
 # split is a fixed marker in the reviewed canonical text, not a heuristic.
@@ -710,9 +710,8 @@ def excerpt_sha256(source: FileSnapshot) -> str:
 def excerpt_bytes(source: FileSnapshot) -> bytes:
     """The always-on excerpt of the canonical policy: everything before the gate.
 
-    Bounded by construction: the excerpt is the identity, host, and layout
-    sections, and the delivery sections are omitted so one loaded instruction
-    file stays under the loader's per-file character warning.
+    Delivery sections are omitted to keep the mirror under the loader's
+    per-file size limit.
     """
     return source.data.split(EXCERPT_GATE, 1)[0] + b"\n"
 

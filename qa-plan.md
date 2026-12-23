@@ -50,7 +50,7 @@ all-repository rewrite is part of this case; prose has no mutation-testing targe
 | GOV-B02 | AFK consumer repository | CI has the compatibility validator | Current consensus outside the declared SemVer range | Run the implementation/delivery check | Check fails with both versions and no push is attempted | Restore test metadata |
 | GOV-B03 | Docker agent plus host runner | Container, host wrapper, and GitHub Ruleset are available | Attempted `git push origin main` | Execute the push path at each boundary | Container check, host wrapper, and Ruleset each reject the operation | Remove temporary branch |
 | GOV-B04 | AFK consumer repository | Exception validator is enabled | One valid and one expired structured exception | Run the exception check | Valid implementation exception is accepted; expired or security-boundary exception blocks delivery | Remove temporary exception records |
-| GOV-B05 | Installer test fixture home | `tomlkit` is installed and `~/.codex/config.toml` carries unrelated settings | A config with existing `model`, `projects`, and approval settings | Run the installer Codex config update, then its `--verify` path | `model_context_window` is 1000000 and `model_auto_compact_token_limit` is 850000, while unrelated settings and comments survive | Remove the fixture home |
+| GOV-B05 | Installer test fixture home | `tomlkit` is installed and `~/.codex/config.toml` carries unrelated settings plus a legacy `model_auto_compact_token_limit = 850000` | Configs with existing `model`, `projects`, approval settings, legacy `850000` or `>828400` auto-compact, and valid `<=800000` auto-compact | Run `update-codex-config` and `install.sh`, then `--verify` | `model_context_window` is `872000`, `850000` / `>828400` `model_auto_compact_token_limit` is removed while `<=800000` overrides pass `--verify`, zero `.config.toml.recovery-*` files remain after clean swaps, and unrelated settings and comments survive | Remove the fixture home |
 | GOV-B06 | Test fixture repository classified externally governed | The managed hooks are installed and the repository has its own chained hook | Non-conventional commit message; default-branch commit; default-branch push over the repository's own remote | Run `commit-msg`, `pre-commit`, `pre-merge-commit`, and `pre-push` in the fixture | Every managed contract is skipped, the repository's own hook still runs, and the pushed hook receives the original arguments and stdin | Remove the fixture repository |
 | GOV-B07 | Test fixture repository classified externally governed | A task worktree exists outside the workspace worktree location | A linked worktree placed outside the projects workspace | Run `dev-worktree audit` and `dev-policy-audit` | The worktree location violation is still reported, while server delivery lifecycle and bookkeeping findings are not raised for the external repository | Remove the fixture repository |
 | GOV-B08 | Test fixture repositories with an absent or invalid class value | The managed hooks are installed | One repository with no class recorded, one with an unsupported value | Run the managed hooks and `dev-start` in each fixture | The unset fixture keeps the server-managed rules in force; the invalid fixture stops every operation with a repository class error | Remove the fixture repositories |
@@ -67,11 +67,12 @@ all-repository rewrite is part of this case; prose has no mutation-testing targe
 | GOV-B19 | Repository whose Ruleset requires conversation resolution | A pull request carries an unresolved Devin Review thread; all required checks pass | A real pull request against a gated repository (`AI-Ops#371`, merged `229cc194`) | Read `mergeStateStatus` with all required checks passing while threads are unresolved and again once resolved; attempt the merge while blocked; resolve a thread by hand; post the triage record and request the re-review | `BLOCKED` with unresolved threads under all-checks-passing and `CLEAN` once every thread is resolved (`14 of 14` at merge); `gh pr merge` refused with `the base branch policy prohibits the merge`; a write-access user resolves a thread and returns `resolvedBy: kilbertert`; after the re-review Devin resolves the thread it considers fixed and leaves the accepted-limitation thread unresolved | None (the gate is the state under test) |
 | GOV-B20 | Installer test fixture home with a repository declaring `serverPolicy.publishesVersions` | The changelog generator is installed and the fixture repository carries conventional commits and the declaration | A marked repository with no `CHANGELOG.md`; a marked repository whose changelog is regenerated, then receives one more `feat` commit; a repository with the key absent or `false`; a repository with the key set to a non-boolean | Run `dev-changelog` and `dev-changelog --check` against each, then run `dev-policy-audit` over the fixture root | The unmarked repository is skipped with no file written; the marked repository without a changelog is reported `WARN ... but has no CHANGELOG.md` and the audit is not failed by it; generation produces Keep a Changelog headings with `feat` under Added and `chore` omitted, and a second run is byte-identical; the commit added afterwards makes `--check` exit non-zero with `does not match the commits` while writing nothing; the absent and `false` cases produce no finding; the non-boolean value fails the audit | Remove the fixture repositories |
 | GOV-B21 | Development host with a pull request carrying Devin Review threads; `gh` authenticated to the account that owns the PR | Recording a disposition is possible without a reviewer service, so the loop can be exercised against a pull request whose threads are already resolved as well as one that is not | A `gh` stub returning two unresolved threads (one bot-only, one bot plus a reply from the authenticated account) and one resolved thread; a real enrolled pull request for the end-to-end pass | Run `dev-pr-review status`, then `resolve` on the bot-only thread, then `reply` and `resolve` on it, then `close-loop`, then `close-loop` again | `status` lists only the unresolved threads and marks which carry a reply from the running account; `resolve` on the bot-only thread exits 77, prints `has no reply`, and **sends no `resolveReviewThread`**; after `reply`, `resolve` sends `resolveReviewThread` for that thread id; `close-loop` refuses while any thread is unanswered and posts no comment, then with every thread answered resolves them and posts exactly one `/devin review`; the second `close-loop` reports `nothing to close` and spends no review; an externally governed repository reaches no `gh` call on `resolve`, `reply`, or `close-loop`; a missing `--body-file` exits 65 with no traceback | None (the stub is a temporary fixture; the end-to-end pass mutates only thread state) |
-| GOV-B22 | Installer test fixture home; privileged-sync test fixture | The canonical policy carries the always-on excerpt gate and is larger than the loader's per-file warning | A canonical source with the delivery gate, plus the same source with the gate removed | Run `install.sh`, then `dev-policy-audit --excerpt`, then `sync-privileged-policy`; run each again against a source missing the gate | The installed always-on mirrors (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.codex/AGENTS.override.md`) byte-equal the canonical excerpt and stay below 40,000 characters / 32,768 bytes; the `/etc` mirror and `~/Projects/SERVER-DEVELOPMENT-CONSENSUS.md` keep the full text; a source without the gate is refused rather than truncated silently | Remove the fixture home |
+| GOV-B22 | Installer test fixture home; privileged-sync test fixture | The canonical policy carries the always-on excerpt gate and optional `$policy_dir/always-on.d/*.md` drop-in fragments | A canonical source with the delivery gate, sorted regular drop-ins (`10-team-memory.md`, `20-extra.md`), a symlinked drop-in, an oversized drop-in (`>=32768` bytes), plus a source with the gate removed | Run `install.sh`, `dev-policy-audit --excerpt`, `dev-policy-audit`, and `sync-privileged-policy` across each fixture | Writable always-on mirrors (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.codex/AGENTS.override.md`) byte-equal the combined canonical + sorted regular drop-in derivation with 0 audit drift, ignore symlinked drop-ins, and fail closed at or above 32,768 bytes / 40,000 characters; `/etc` and `~/Projects/SERVER-DEVELOPMENT-CONSENSUS.md` keep the full text; a source without the gate is refused | Remove the fixture home |
 | GOV-B23 | Installer test fixture home; policy-audit test fixture | A session started below the projects workspace loads the workspace top level | A pointer document, a pointer carrying policy text, a pointer without the marker, a drifted user-writable mirror, and an oversized mirror | Run `install.sh`, then `dev-policy-audit` over the fixture root with each variant | The installed `~/Projects/CLAUDE.md` and `~/Projects/AGENTS.md` carry the pointer marker and no policy section; a pointer without the marker, a pointer carrying policy text, a drifted writable mirror, and an oversized mirror all fail the audit; a drifted root-maintained mirror is reported as a warning because the audit cannot repair it | Remove the fixture home |
 | GOV-B24 | Installer test fixture home; policy-audit test fixture | A repository keeps non-source material under its own `.scratch/` area, and the scan walks every directory below the projects root before any Git command | A clone under `customer/.scratch/company-repos/`, a `.git` there pointing at a removed worktree administration directory, and the same two shapes under a directory not named `.scratch` | Run `dev-policy-audit` over the fixture root, then `install.sh` over a fixture home | `.scratch` and its contents are never reported and never reached by a Git command; the two control fixtures outside `.scratch` still fail, one as `default-branch expected=main actual=unset` and one as `cannot inspect repository state`, so the exemption is scoped to the path rather than to the shape; the installer completes instead of aborting on an unresolvable entry | Remove the fixture repositories |
 | GOV-B25 | Consensus checkout; `claude` development host with a local OpenCodeReview install | OpenCodeReview is retired in the canonical source and the installer has deployed it | The three governance files, `acceptance.feature`, the ADR, and the live local install | Run `python -m pytest tests/test-ai-review-policy.py`, confirm the retired words are absent, run `install.sh`, then inspect the npm global list, `~/.local/bin/ocr`, the Codex marketplace/plugin registration and `~/.opencode/` | The policy and both agent documents present a two-layer architecture and no retired phrase reappears; the test that asserts the retirement stays green; the local CLI, its binary link, the Codex registration and the `opencode` CLI are all absent; `which ocr` finds nothing | Reinstall is a separate decision carrying its own acceptance evidence, not a cleanup step |
 | GOV-B26 | Installer test fixture home; `claude` development host with five self-hosted runners | The reaper's units exist in the canonical source and are installed | The fixture home's installer run, the live host's units and timer, a stubbed `systemd-run` with the service's hardening set, and an agent shell whose own command line contains the gate's pattern | Run `install.sh` over the fixture home, then `systemd-analyze verify`, then the service's exact command under `systemd-run` with the same hardening set; on the live host read the unit files and the timer's state, then trigger the service by hand and read the journal; separately, run the reaper from a shell whose own command line matches `Runner.Worker` | The fixture's installed units byte-equal the source and the executed command contains `--apply`; removing the install line makes the fixture test fail, so the assertion is not vacuous; `systemd-analyze verify` reports nothing for the unit; the sandboxed run completes with exit 0; the live timer is `enabled` and `active` with a next elapse; the service's run either reaps or refuses, and the journal names which — the 16:20:01 refusal was correct on the merits, `AI-Ops` was running `deploy-41`; the agent-shell run refuses with `a runner worker is present`, which is the self-match described below and is the correct answer under that caller rather than a defect | Remove the fixture home; the live units and timer stay installed |
+| GOV-B27 | Consensus checkout; installer test fixture home | `CODEX-DEVELOPER-INSTRUCTIONS.md` routes by `serverPolicy.repositoryClass` first and points low-frequency workflows to `SERVER-DEVELOPMENT-CONSENSUS.md` | The refactored `CODEX-DEVELOPER-INSTRUCTIONS.md` and `tests/test-ai-review-policy.py` + `tests/test-install.sh` | Run `python3 -m pytest tests/test-ai-review-policy.py` and `sh tests/test-install.sh` | Section 1 of `CODEX-DEVELOPER-INSTRUCTIONS.md` routes `managed`, `external`, and `local` repository classes while keeping account, host fleet, secret, workspace layout, and port registry rules unconditional; all review/privacy/worktree invariants stay green with ~47% instruction byte reduction | Remove the fixture home |
 
 ## Traceability
 
@@ -81,7 +82,7 @@ all-repository rewrite is part of this case; prose has no mutation-testing targe
 | Compatibility blocking | An incompatible AFK template is blocked | GOV-B02 |
 | Three-layer default-branch protection | A container cannot deliver directly to the default branch | GOV-B03 |
 | Bounded exceptions | A legitimate AFK implementation difference is recorded | GOV-B04 |
-| Managed Codex long context | Codex receives 1M/850K while unrelated settings survive | GOV-B05 |
+| Managed Codex long context | Codex receives 872K context window, drops legacy 850K auto-compact, leaks zero recovery files, and preserves unrelated settings | GOV-B05 |
 | External delivery scope | An externally governed repository keeps its own delivery process | GOV-B06 |
 | Host boundaries still apply | Host boundaries still apply to an externally governed repository | GOV-B07 |
 | Class fails closed | An unrecorded repository class stays server-managed; an unreadable or invalid repository class fails closed | GOV-B08 |
@@ -98,7 +99,7 @@ all-repository rewrite is part of this case; prose has no mutation-testing targe
 | Triage is gated, the reviewer is not | An untriaged finding cannot be merged past | GOV-B19 |
 | A publisher keeps its changelog | A publishing repository's changelog tracks its commits | GOV-B20 |
 | The agent owns the thread loop | The responsible agent closes the triage loop without a human per thread | GOV-B21 |
-| Always-on instruction files stay bounded | The always-on policy mirror carries the bounded excerpt | GOV-B22 |
+| Always-on instruction files stay bounded | The always-on policy mirror carries the bounded excerpt and managed drop-ins | GOV-B22 |
 | The workspace top level points, not duplicates | The workspace top level points at the policy instead of duplicating it | GOV-B23 |
 | The pre-scan resolves only managed checkouts | The repository-local scratch area is not scanned | GOV-B24 |
 | The local review layer is retired | The local review layer is retired rather than retained | GOV-B25 |
@@ -106,6 +107,7 @@ all-repository rewrite is part of this case; prose has no mutation-testing targe
 | A rollback leaves no timer behind | A rollback leaves no timer behind | GOV-B26 |
 | No docker-touching timer without runners | A host with no runners is not given a docker-touching timer | GOV-B26 |
 | Fail-closed reads as refusal, not as failure | The reaper is never run by an agent's shell | GOV-B26 |
+| Codex developer instructions route by repository class | Codex developer instructions route by repository class first | GOV-B27 |
 
 ## Execution Results
 
@@ -240,8 +242,11 @@ CI check set was run on this branch: `tests/test-ai-review-policy.py`,
 Review Sentinel unit and installer tests. *The last two were removed
 2026-10-18 with Review Sentinel itself; the rest of this record stands.*
 `test-install.sh` and
-`test-update-codex-config.sh` assert the 1000000/850000 defaults and that
-unrelated settings survive. The authoritative result is this change's
+`test-update-codex-config.sh` (updated 2026-12-23) assert the `872000` context
+window, removal of legacy `850000` / `>828400` `model_auto_compact_token_limit`
+(with `--verify` allowing absent or `<=800000`), zero leaked
+`.config.toml.recovery-*` files after clean atomic swaps, and preservation of
+unrelated settings. The authoritative result is this change's
 `Governance release unit` CI run.
 
 ### GOV-B06 - GOV-B09 - repository class
@@ -659,6 +664,11 @@ request that carries real review threads.
 
 ### GOV-B22 - the always-on mirror is a bounded excerpt
 
+Run `sh tests/test-install.sh` in the installer fixture home. Verify that
+Claude Code and both Codex files, including the override, receive the canonical
+excerpt with `Agent Working Practices` before the delivery gate. A read-only
+mirror must still be preserved. The test removes its fixture home on exit.
+
 Verified on 2026-10-08 against `tests/test-install.sh` and
 `tests/test-privileged-policy-sync.sh`, both green.
 
@@ -846,3 +856,25 @@ at 16:23:25, with no job running, reached the reap loop and reported
 recorded gate stays as it is: it is the conservative one, and the reason it
 can afford to be wrong in the agent-shell direction is the same reason it
 exists.
+
+### GOV-B27 & 2026-12-23 governance updates (drop-in parity, 872K context, recovery leak fix, repo-class routing)
+
+Verified on `2026-12-23` in isolated worktree `sdc-codex-governance-p0p1` across
+`tests/test-install.sh`, `tests/test-dev-policy-audit.sh`,
+`tests/test-update-codex-config.sh`, and `tests/test-ai-review-policy.py`:
+
+- **Managed drop-in fragments (`always-on.d/*.md`)**: `install.sh` and
+  `dev-policy-audit --excerpt` share the exact lexicographical regular-file
+  non-symlink drop-in derivation, rendering identical combined content into
+  `~/.codex/AGENTS.md`, `~/.codex/AGENTS.override.md`, and `~/.claude/CLAUDE.md`
+  with `failures=0` drift and fail-closed rejection at or above `32,768` UTF-8
+  bytes / `40,000` characters.
+- **872K context window & recovery leak fix**: `update-codex-config` sets
+  `MODEL_CONTEXT_WINDOW = 872_000`, deletes legacy `850_000` or `> 828_400`
+  `model_auto_compact_token_limit` overrides (with `--verify` accepting absent
+  or `<= 800_000`), and unlinks the temporary exchange path on clean swaps so
+  zero `.config.toml.recovery-*` files leak during normal updates.
+- **Repository-class-first routing**: `CODEX-DEVELOPER-INSTRUCTIONS.md` opens
+  with `## Repository Class Routing` (`managed`, `external`, `local`, plus
+  unconditional host boundaries) and trims verbose operational prose into
+  pointers to `SERVER-DEVELOPMENT-CONSENSUS.md`.

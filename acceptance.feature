@@ -77,10 +77,11 @@ Feature: Layered consensus and AFK governance
       And AGENT_PAT and host delivery credentials remain outside the container
 
     Scenario: Codex uses the managed long-context defaults
-      Given the installed Codex model catalog advertises a maximum context of at least 1000000 tokens
+      Given the installed Codex model catalog targets the 872000-token GPT-6.3 Astra context ceiling
       When the server consensus installer updates the user's Codex configuration
-      Then the global context window is 1000000 tokens
-      And automatic compaction is configured at 850000 tokens
+      Then the global context window is 872000 tokens
+      And any legacy 850000-token or post-effective-window automatic-compaction override is removed so native compaction operates
+      And a clean atomic configuration swap leaves no recovery copy behind
       And unrelated Codex settings remain unchanged
 
   Rule: Exceptions are bounded and auditable
@@ -116,6 +117,14 @@ Feature: Layered consensus and AFK governance
       When a commit, merge, or push is attempted
       Then the operation stops with a repository class error
       And the repository is never silently exempted
+
+    Scenario: Codex developer instructions route by repository class first
+      When the canonical installer publishes the Codex developer instructions
+      Then the opening section routes workflow decisions by `serverPolicy.repositoryClass`
+      And `managed` repositories use the server Git, worktree, pull-request, CI, and Devin Review workflow
+      And `external` repositories follow their owning organization's workflow without overwriting existing metadata
+      And `local` repositories keep local-only constraints with no remotes or pull requests
+      And account, host fleet, secret, workspace layout, and port registry boundaries apply unconditionally across all classes
 
   Rule: A service host carries services, and the development host carries none
 
@@ -239,11 +248,14 @@ Feature: Layered consensus and AFK governance
 
   Rule: An always-on instruction file stays bounded, and the full policy still binds
 
-    Scenario: The always-on policy mirror carries the bounded excerpt
+    Scenario: The always-on policy mirror carries the bounded excerpt and managed drop-ins
       Given the canonical policy text is larger than one instruction file may carry
-      When the installer or the privileged sync publishes an always-on agent file
-      Then that file contains only the policy text before the delivery gate
-      And it is smaller than the loader's per-file size warning
+      And optional regular readable non-symlink fragments exist under `always-on.d/*.md`
+      When the installer publishes an always-on agent file
+      Then `~/.codex/AGENTS.md`, `~/.codex/AGENTS.override.md`, and `~/.claude/CLAUDE.md` receive the identical combined excerpt in lexicographical drop-in order
+      And both Codex and Claude Code receive the shared agent working practices without a per-project copy
+      And the combined file stays strictly under 32768 bytes for Codex and 40000 characters for Claude
+      And the policy audit compares all three mirrors against the same derivation with zero drift
       And the full canonical text remains installed beside it
 
     Scenario: The workspace top level points at the policy instead of duplicating it

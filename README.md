@@ -41,13 +41,18 @@ and each loader warns past a per-file size — roughly 40,000 characters for
 Claude Code and 32,768 bytes for Codex. Those files therefore carry only the
 policy's **always-on excerpt**, the text before the `## Mandatory Git Workflow`
 gate: identity, host fleet, repository classes, files and runtimes, workspace
-layout, and standards. The delivery and review sections still bind — read the
-full text before any commit, push, pull request, merge, release, or
-deployment.
+layout, standards, and shared agent working practices. The delivery and review
+sections still bind — read the full text before any commit, push, pull request,
+merge, release, or deployment.
 
-The installer derives the excerpt from `SERVER-DEVELOPMENT-CONSENSUS.md` itself,
-and `bin/dev-policy-audit` compares the installed mirrors against the same
-derivation and fails when a user-writable mirror drifts or exceeds its bound. A
+The installer derives the excerpt from `SERVER-DEVELOPMENT-CONSENSUS.md` plus
+any optional managed drop-in fragments in
+`~/.config/server-development-consensus/always-on.d/*.md` (sorted
+lexicographically, regular readable non-symlink files only), writing the exact
+same bounded text to `~/.codex/AGENTS.md`, `~/.codex/AGENTS.override.md`, and
+`~/.claude/CLAUDE.md`. `bin/dev-policy-audit` compares all three installed
+mirrors against the same derivation and fails when a user-writable mirror drifts
+or reaches the 32,768-byte / 40,000-character load bound. A
 root-maintained mirror that drifts is reported as a warning, because only
 `sync-privileged-policy` can bring it back into line.
 
@@ -62,8 +67,9 @@ or user-writable. Root-maintained immutable files are preserved. Codex also
 receives the core Git workflow through a TOML-validated update of the
 user-writable `developer_instructions` field in `~/.codex/config.toml`, while
 all unrelated model, provider, project, MCP, hook, and plugin settings remain
-unchanged. The managed Codex defaults are a 1000000-token context window and
-an 850000-token automatic-compaction threshold. Operators should verify the
+unchanged. The managed Codex default is an 872000-token context window (with
+legacy 850000-token or post-effective-window `model_auto_compact_token_limit`
+overrides removed so native compaction operates cleanly). Operators should verify the
 selected model catalog advertises that window before installation. The updater
 uses `tomlkit`, an explicit installer prerequisite, to preserve unrelated TOML
 and comments safely.

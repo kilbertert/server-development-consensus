@@ -279,6 +279,47 @@ fi
 "$audit" --excerpt "$policy_dir/SERVER-DEVELOPMENT-CONSENSUS.md" \
   >"$HOME/.claude/CLAUDE.md"
 
+# Managed always-on drop-in fragments under $policy_dir/always-on.d/*.md are
+# appended in lexicographical order across all 3 mirrors and checked for drift
+# and <32,768-byte / <40,000-char bounds.
+mkdir -p "$policy_dir/always-on.d"
+printf '%s\n' '## Drop-in B' '' 'Second.' >"$policy_dir/always-on.d/20-b.md"
+printf '%s\n' '## Drop-in A' '' 'First.' >"$policy_dir/always-on.d/10-a.md"
+printf '%s\n' 'IGNORED_SYMLINK' >"$tmp/audit-dropin-symlink.md"
+ln -s "$tmp/audit-dropin-symlink.md" "$policy_dir/always-on.d/05-link.md"
+if "$audit" "$projects" >/dev/null 2>&1; then
+  printf '%s\n' 'FAIL mirrors missing always-on.d drop-in passed audit' >&2
+  exit 1
+fi
+for always_on_mirror in \
+  "$HOME/.claude/CLAUDE.md" \
+  "$HOME/.codex/AGENTS.md" \
+  "$HOME/.codex/AGENTS.override.md"; do
+  "$audit" --excerpt "$policy_dir/SERVER-DEVELOPMENT-CONSENSUS.md" >"$always_on_mirror"
+done
+if grep -q 'IGNORED_SYMLINK' "$HOME/.codex/AGENTS.override.md"; then
+  printf '%s\n' 'FAIL symlinked always-on.d entry was included in excerpt' >&2
+  exit 1
+fi
+"$audit" "$projects" | grep -q 'audit complete: failures=0'
+python3 - "$policy_dir/always-on.d/99-too-big.md" <<'PY'
+from pathlib import Path
+import sys
+
+Path(sys.argv[1]).write_text("## Huge\n\n" + ("y" * 33000) + "\n", encoding="utf-8")
+PY
+if "$audit" "$projects" >/dev/null 2>&1; then
+  printf '%s\n' 'FAIL oversized always-on.d drop-in passed audit' >&2
+  exit 1
+fi
+rm -rf "$policy_dir/always-on.d"
+for always_on_mirror in \
+  "$HOME/.claude/CLAUDE.md" \
+  "$HOME/.codex/AGENTS.md" \
+  "$HOME/.codex/AGENTS.override.md"; do
+  "$audit" --excerpt "$policy_dir/SERVER-DEVELOPMENT-CONSENSUS.md" >"$always_on_mirror"
+done
+
 printf '%s\n' drift >"$projects/DEVELOPMENT-PORT-REGISTRY.md"
 if "$audit" "$projects" >/dev/null 2>&1; then
   printf '%s\n' 'FAIL drifted development port registry passed policy audit' >&2

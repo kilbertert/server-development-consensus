@@ -24,8 +24,10 @@ except ModuleNotFoundError as exc:
     ) from exc
 
 
-MODEL_CONTEXT_WINDOW = 1_000_000
-MODEL_AUTO_COMPACT_TOKEN_LIMIT = 850_000
+MODEL_CONTEXT_WINDOW = 872_000
+EFFECTIVE_MODEL_CONTEXT_WINDOW = 828_400
+LEGACY_AUTO_COMPACT_TOKEN_LIMIT = 850_000
+MAX_VERIFY_AUTO_COMPACT_TOKEN_LIMIT = 800_000
 
 
 def desired_value(instructions: str) -> str:
@@ -37,14 +39,31 @@ def updated_toml(original: str, instructions: str) -> str:
     value = desired_value(instructions)
     document["developer_instructions"] = value
     document["model_context_window"] = MODEL_CONTEXT_WINDOW
-    document["model_auto_compact_token_limit"] = MODEL_AUTO_COMPACT_TOKEN_LIMIT
+    expected_auto_compact: int | None = None
+    if "model_auto_compact_token_limit" in document:
+        raw_limit = document.get("model_auto_compact_token_limit")
+        if isinstance(raw_limit, bool) or not isinstance(raw_limit, int):
+            raise ValueError(
+                "Codex model_auto_compact_token_limit must be an integer"
+            )
+        limit_value = int(raw_limit)
+        if (
+            limit_value == LEGACY_AUTO_COMPACT_TOKEN_LIMIT
+            or limit_value > EFFECTIVE_MODEL_CONTEXT_WINDOW
+        ):
+            del document["model_auto_compact_token_limit"]
+        else:
+            expected_auto_compact = limit_value
     result = tomlkit.dumps(document)
     parsed = tomlkit.parse(result)
     if parsed.get("developer_instructions") != value:
         raise ValueError("updated developer_instructions did not round-trip")
     if parsed.get("model_context_window") != MODEL_CONTEXT_WINDOW:
         raise ValueError("model_context_window did not round-trip")
-    if parsed.get("model_auto_compact_token_limit") != MODEL_AUTO_COMPACT_TOKEN_LIMIT:
+    if expected_auto_compact is None:
+        if "model_auto_compact_token_limit" in parsed:
+            raise ValueError("model_auto_compact_token_limit was not removed")
+    elif parsed.get("model_auto_compact_token_limit") != expected_auto_compact:
         raise ValueError("model_auto_compact_token_limit did not round-trip")
     return result
 
@@ -257,7 +276,8 @@ def compare_and_replace(
         and snapshots_match_inode_and_content(old_at_temp, original)
         and snapshots_match_inode_and_content(current_config, replacement)
     ):
-        preserve_recovery_file(config, temp_path)
+        temp_path.unlink(missing_ok=True)
+        fsync_directory(config.parent)
         return
 
     can_restore = False
@@ -323,10 +343,17 @@ def main() -> None:
             raise ValueError("Codex developer_instructions do not match policy")
         if parsed.get("model_context_window") != MODEL_CONTEXT_WINDOW:
             raise ValueError("Codex model_context_window does not match policy")
-        if parsed.get("model_auto_compact_token_limit") != MODEL_AUTO_COMPACT_TOKEN_LIMIT:
-            raise ValueError(
-                "Codex model_auto_compact_token_limit does not match policy"
-            )
+        if "model_auto_compact_token_limit" in parsed:
+            auto_compact = parsed.get("model_auto_compact_token_limit")
+            if (
+                isinstance(auto_compact, bool)
+                or not isinstance(auto_compact, int)
+                or int(auto_compact) <= 0
+                or int(auto_compact) > MAX_VERIFY_AUTO_COMPACT_TOKEN_LIMIT
+            ):
+                raise ValueError(
+                    "Codex model_auto_compact_token_limit does not match policy"
+                )
         return
 
     if args.check:

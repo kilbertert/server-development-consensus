@@ -39,6 +39,7 @@ Add one row in ascending port order before starting a new fixed service.
 | 12151 | TCP | 127.0.0.1 | openagents-workspace / backend API | claude | Temporary local FastAPI verification service bound to loopback; no public entry point | temporary |
 | 12160 | TCP | 127.0.0.1 | trendpower-insights / frontend preview | claude | Temporary local Vite SPA preview (`tp-insights-frontend.service`) bound to loopback with `/api` proxy to 12161; no public entry point | temporary |
 | 12161 | TCP | 127.0.0.1 | trendpower-insights / backend API | claude | Temporary local FastAPI service (`tp-insights-api.service`) bound to loopback against Unix-socket `tp-insights-postgres`; no public entry point | temporary |
+| 12180 | TCP | 127.0.0.1 | trendpower-sdlc / GitLab intranet tunnel | claude | Local loopback-only SOCKS5 proxy (`tp-gitlab-tunnel.service`, user systemd unit) for reaching the internal GitLab origin over the private tunnel; no public entry point | active |
 
 ## Existing Exceptions
 
